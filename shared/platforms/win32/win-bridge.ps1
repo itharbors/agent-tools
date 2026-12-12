@@ -141,7 +141,7 @@ public static class WinBridgeNative {
 
 function Get-DisplaysData() {
   $screens = [System.Windows.Forms.Screen]::AllScreens
-  $list = @()
+  $list = New-Object System.Collections.Generic.List[object]
   $idx = 1
   foreach ($s in $screens) {
     $b = $s.Bounds
@@ -154,7 +154,7 @@ function Get-DisplaysData() {
     if ($scale -lt 1.0) { $scale = 1.0 }
     $logW = [Math]::Round($b.Width / $scale)
     $logH = [Math]::Round($b.Height / $scale)
-    $list += @{
+    $list.Add(@{
       index = $idx
       id = $idx
       isMain = [bool]$s.Primary
@@ -167,10 +167,10 @@ function Get-DisplaysData() {
       logicalWidth = [int]$logW
       logicalHeight = [int]$logH
       scaleFactor = [double]$scale
-    }
+    })
     $idx++
   }
-  return $list
+  return ,$list.ToArray()
 }
 
 function Get-VkCode([string]$Name) {
@@ -333,7 +333,8 @@ try {
     }
 
     "displays" {
-      Write-Ok @{ displays = (Get-DisplaysData) }
+      $dArr = Get-DisplaysData
+      Write-Ok @{ displays = [object[]]$dArr }
     }
 
     "screenshot" {
@@ -573,17 +574,17 @@ try {
         "list" {
           $all = Has-Flag $P "all"
           $procs = Get-Process | Where-Object { $all -or ($_.MainWindowHandle -ne [IntPtr]::Zero) }
-          $apps = @()
+          $apps = New-Object System.Collections.Generic.List[object]
           foreach ($pr in $procs) {
-            $apps += @{
+            $apps.Add(@{
               pid = [int]$pr.Id
               name = [string]$pr.ProcessName
               title = [string]$pr.MainWindowTitle
               isActive = ($pr.Id -eq [int]$fgPid)
               isHidden = ($pr.MainWindowHandle -eq [IntPtr]::Zero)
-            }
+            })
           }
-          Write-Ok @{ apps = $apps }
+          Write-Ok @{ apps = [object[]]$apps.ToArray() }
         }
         "frontmost" {
           if ($fgPid -eq 0) { Write-Fail "NOT_FOUND" "No foreground application" }
@@ -635,7 +636,8 @@ try {
         "list" {
           $appF = Get-Flag $P "app" $null
           $pidF = if (Has-Flag $P "pid") { [int](Get-Flag $P "pid" -1) } else { -1 }
-          Write-Ok @{ windows = (Enum-VisibleWindows $appF $pidF (Has-Flag $P "all")) }
+          $wArr = Enum-VisibleWindows $appF $pidF (Has-Flag $P "all")
+          Write-Ok @{ windows = [object[]]$wArr }
         }
         { $_ -eq "focus" -or $_ -eq "move" } {
           $appF = Get-Flag $P "app" $null

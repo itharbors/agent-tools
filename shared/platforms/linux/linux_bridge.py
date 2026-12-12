@@ -505,9 +505,11 @@ def handle_clipboard(args: ParsedArgs) -> "NoReturn":  # type: ignore[name-defin
     elif sub == "set":
         txt = sys.stdin.read() if args.has("stdin") else (args.str("text") or "")
         data = txt.encode("utf-8")
-        res = run_cmd(["wl-copy"], stdin_bytes=data) if wl else run_cmd(["xclip", "-selection", "clipboard"], stdin_bytes=data)
+        # xclip/wl-copy fork a background selection-owner daemon; use DEVNULL so child fds don't block PIPE EOF
+        cmd = ["wl-copy"] if wl else ["xclip", "-selection", "clipboard"]
+        res = subprocess.run(cmd, input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5.0)
         if res.returncode != 0:
-            write_fail("CLIPBOARD_ERROR", res.stderr.decode("utf-8", "replace"))
+            write_fail("CLIPBOARD_ERROR", f"Clipboard write failed with code {res.returncode}")
         write_ok({"length": len(txt)})
 
     elif sub == "set-image":
@@ -515,9 +517,12 @@ def handle_clipboard(args: ParsedArgs) -> "NoReturn":  # type: ignore[name-defin
         if not os.path.exists(p):
             write_fail("FILE_ERROR", f"Image not found: {p}")
         raw = Path(p).read_bytes()
-        res = run_cmd(["wl-copy", "--type", "image/png"], stdin_bytes=raw) if wl else run_cmd(["xclip", "-selection", "clipboard", "-t", "image/png", "-i", p])
+        if wl:
+            res = subprocess.run(["wl-copy", "--type", "image/png"], input=raw, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5.0)
+        else:
+            res = subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-i", p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5.0)
         if res.returncode != 0:
-            write_fail("CLIPBOARD_ERROR", res.stderr.decode("utf-8", "replace"))
+            write_fail("CLIPBOARD_ERROR", f"Clipboard image write failed with code {res.returncode}")
         write_ok({"path": p, "pngBytes": len(raw)})
 
     elif sub == "save-image":
@@ -530,9 +535,9 @@ def handle_clipboard(args: ParsedArgs) -> "NoReturn":  # type: ignore[name-defin
 
     elif sub == "clear":
         if wl:
-            run_cmd(["wl-copy", "--clear"])
+            subprocess.run(["wl-copy", "--clear"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5.0)
         else:
-            run_cmd(["xclip", "-selection", "clipboard"], stdin_bytes=b"")
+            subprocess.run(["xclip", "-selection", "clipboard"], input=b"", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5.0)
         write_ok({"cleared": True})
     else:
         write_fail("INVALID_ARGS", f"Unknown clipboard subcommand: {sub}")
