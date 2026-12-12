@@ -96,7 +96,7 @@ jobs:
           TAG: ${{ needs.check-version.outputs.tag }}
         run: |
           mkdir -p dist-assets
-          PACKAGES=("chrome-ctl" "desktop-ctl" "computer-use" "desktop-agent-router")
+          PACKAGES=("chrome-ctl" "desktop-ctl" "computer-use" "term-ctl" "doc-ctl" "media-ctl" "notify-ctl" "desktop-agent-router")
           for pkg in "${PACKAGES[@]}"; do
             tar -czf "dist-assets/${pkg}-${TAG}.tar.gz" -C release "${pkg}"
             (cd release && zip -qr "../dist-assets/${pkg}-${TAG}.zip" "${pkg}")
@@ -122,7 +122,7 @@ jobs:
             echo "NPM_TOKEN secret is not configured; skipping npm registry publish (GitHub Release assets are already live)."
             exit 0
           fi
-          for pkg in chrome-ctl desktop-ctl computer-use; do
+          for pkg in chrome-ctl desktop-ctl computer-use term-ctl doc-ctl media-ctl notify-ctl; do
             echo "Publishing @itharbors/${pkg} to npm ..."
             (cd "release/${pkg}" && npm publish --provenance --access public)
           done

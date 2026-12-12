@@ -9,6 +9,7 @@ import {
   asEval,
   asHtml,
   asListTabs,
+  asMarkdown,
   asNavigate,
   asOpenTab,
   asReload,
@@ -33,6 +34,7 @@ import {
   cdpEval,
   cdpHtml,
   cdpListTabs,
+  cdpMarkdown,
   cdpNavigate,
   cdpOpenTab,
   cdpReload,
@@ -86,12 +88,13 @@ export async function handleChromeCommand(args: ParsedCliArgs): Promise<unknown>
         "activate --tab ...   Focus/switch to a tab",
         "navigate <url>       Navigate tab to URL",
         "reload               Reload tab",
-        "text [--selector]    Extract visible text",
-        "html [--selector]    Extract outerHTML",
-        "snapshot             Extract interactive elements with CSS selectors & coordinates",
+        "text [--selector]    Extract visible text (supports @e1 ref)",
+        "markdown [--selector] Convert live DOM into clean GFM Markdown (zero API key)",
+        "html [--selector]    Extract outerHTML (supports @e1 ref)",
+        "snapshot             Extract interactive elements with @e1/@e2 refs, selectors & rects",
         "ax                   Get CDP Accessibility tree (cdp/managed)",
-        "click (--selector | --text)",
-        "type (--text | --stdin) [--selector] [--submit]",
+        "click (@e1 | --selector | --text)",
+        "type [@e1] (--text | --stdin) [--selector] [--submit]",
         "eval (<expr> | --stdin)",
         "wait (--selector | --text) [--timeout-ms 10000]",
         "screenshot [--out path] [--full-page]",
@@ -259,7 +262,7 @@ export async function handleChromeCommand(args: ParsedCliArgs): Promise<unknown>
     }
 
     case "text": {
-      const selector = args.str("selector");
+      const selector = args.str("ref") ?? args.str("selector") ?? args.positionals[1];
       const maxLength = args.int("max-length") ?? 20_000;
       if (isCdpLike) return { mode, ...(await cdpText(effectivePort, { tab: tabSpec, selector, maxLength }) as object) };
       if (mode === "extension") {
@@ -268,8 +271,29 @@ export async function handleChromeCommand(args: ParsedCliArgs): Promise<unknown>
       return { mode, ...(await asText({ tab: tabSpec, selector, maxLength }) as object) };
     }
 
+    case "markdown":
+    case "md": {
+      const selector = args.str("ref") ?? args.str("selector");
+      const maxLength = args.int("max-length") ?? 30_000;
+      const includeLinks = !args.bool("no-links");
+      if (isCdpLike) {
+        return { mode, ...(await cdpMarkdown(effectivePort, { tab: tabSpec, selector, maxLength, includeLinks }) as object) };
+      }
+      if (mode === "extension") {
+        return {
+          mode,
+          ...(await callExtensionBridge<object>(
+            "markdown",
+            { ...buildExtTabParams(tabSpec), selector, maxLength, includeLinks },
+            bridgePort,
+          )),
+        };
+      }
+      return { mode, ...(await asMarkdown({ tab: tabSpec, selector, maxLength, includeLinks }) as object) };
+    }
+
     case "html": {
-      const selector = args.str("selector");
+      const selector = args.str("ref") ?? args.str("selector") ?? args.positionals[1];
       const maxLength = args.int("max-length") ?? 50_000;
       if (isCdpLike) return { mode, ...(await cdpHtml(effectivePort, { tab: tabSpec, selector, maxLength }) as object) };
       if (mode === "extension") {
@@ -295,11 +319,13 @@ export async function handleChromeCommand(args: ParsedCliArgs): Promise<unknown>
     }
 
     case "click": {
-      const selector = args.str("selector");
-      const text = args.str("text");
+      const posTarget = args.positionals[1];
+      const isPosRef = Boolean(posTarget && /^@?e\d+$/i.test(posTarget.trim()));
+      const selector = args.str("ref") ?? args.str("selector") ?? (isPosRef ? posTarget : undefined);
+      const text = args.str("text") ?? (!selector && posTarget ? posTarget : undefined);
       const index = args.int("index") ?? 0;
       if (!selector && !text) {
-        throw new DeskError("INVALID_ARGS", "chrome click requires --selector or --text");
+        throw new DeskError("INVALID_ARGS", "chrome click requires @eN ref, --selector, or --text");
       }
       if (isCdpLike) return { mode, ...(await cdpClick(effectivePort, { tab: tabSpec, selector, text, index }) as object) };
       if (mode === "extension") {
@@ -308,10 +334,14 @@ export async function handleChromeCommand(args: ParsedCliArgs): Promise<unknown>
       return { mode, ...(await asClick({ tab: tabSpec, selector, text, index }) as object) };
     }
 
-    case "type": {
-      const text = args.bool("stdin") ? await readStdin() : (args.str("text") ?? args.positionals[1]);
-      if (text === undefined) throw new DeskError("INVALID_ARGS", "chrome type requires --text or --stdin");
-      const selector = args.str("selector");
+    case "type":
+    case "fill": {
+      const pos1 = args.positionals[1];
+      const pos1IsRef = Boolean(pos1 && /^@?e\d+$/i.test(pos1.trim()));
+      const selector = args.str("ref") ?? args.str("selector") ?? (pos1IsRef ? pos1 : undefined);
+      const positionalText = pos1IsRef ? args.positionals[2] : pos1;
+      const text = args.bool("stdin") ? await readStdin() : (args.str("text") ?? positionalText);
+      if (text === undefined) throw new DeskError("INVALID_ARGS", "chrome type requires --text (or `chrome-ctl type @e1 'text'`) or --stdin");
       const clear = args.has("append") ? false : true;
       const submit = args.bool("submit");
       if (isCdpLike) return { mode, ...(await cdpType(effectivePort, { tab: tabSpec, selector, text, clear, submit }) as object) };

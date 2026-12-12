@@ -1,6 +1,13 @@
 import { runOsascript } from "../../../shared/lib/exec.ts";
 import { DeskError } from "../../../shared/lib/output.ts";
-import { buildClickExpr, buildHtmlExpr, buildSnapshotExpr, buildTextExpr, buildTypeExpr } from "./dom-scripts.ts";
+import {
+  buildClickExpr,
+  buildHtmlExpr,
+  buildMarkdownExpr,
+  buildSnapshotExpr,
+  buildTextExpr,
+  buildTypeExpr,
+} from "./dom-scripts.ts";
 
 async function runChromeJxa<T>(body: string, argObj: Record<string, unknown> = {}): Promise<T> {
   const script = `
@@ -200,6 +207,17 @@ export async function asText(opts: { tab?: string; selector?: string; maxLength?
 
 export async function asHtml(opts: { tab?: string; selector?: string; maxLength?: number }): Promise<unknown> {
   return (await asEval(buildHtmlExpr(opts.selector ?? "", opts.maxLength ?? 50_000), opts.tab)).value;
+}
+
+export async function asMarkdown(opts: {
+  tab?: string;
+  selector?: string;
+  maxLength?: number;
+  includeLinks?: boolean;
+}): Promise<unknown> {
+  return (
+    await asEval(buildMarkdownExpr(opts.selector ?? "", opts.maxLength ?? 30_000, opts.includeLinks !== false), opts.tab)
+  ).value;
 }
 
 export async function asSnapshot(opts: { tab?: string; maxElements?: number }): Promise<unknown> {

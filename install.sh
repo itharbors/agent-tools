@@ -25,23 +25,23 @@ while [ $# -gt 0 ]; do
       LINK_SKILLS=0
       shift
       ;;
-    chrome-ctl|desktop-ctl|computer-use|desktop-agent-router)
+    chrome-ctl|desktop-ctl|computer-use|term-ctl|doc-ctl|media-ctl|notify-ctl|desktop-agent-router)
       SELECTED+=("$1")
       shift
       ;;
     all)
-      SELECTED=("chrome-ctl" "desktop-ctl" "computer-use" "desktop-agent-router")
+      SELECTED=("chrome-ctl" "desktop-ctl" "computer-use" "term-ctl" "doc-ctl" "media-ctl" "notify-ctl" "desktop-agent-router")
       shift
       ;;
     *)
-      echo "Unknown argument or tool: $1 (valid tools: chrome-ctl, desktop-ctl, computer-use, desktop-agent-router)" >&2
+      echo "Unknown argument or tool: $1 (valid tools: chrome-ctl, desktop-ctl, computer-use, term-ctl, doc-ctl, media-ctl, notify-ctl, desktop-agent-router)" >&2
       exit 1
       ;;
   esac
 done
 
 if [ ${#SELECTED[@]} -eq 0 ]; then
-  SELECTED=("chrome-ctl" "desktop-ctl" "computer-use" "desktop-agent-router")
+  SELECTED=("chrome-ctl" "desktop-ctl" "computer-use" "term-ctl" "doc-ctl" "media-ctl" "notify-ctl" "desktop-agent-router")
 fi
 
 if ! command -v node >/dev/null 2>&1; then

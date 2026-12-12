@@ -5,7 +5,7 @@
 #   Install specific tool(s) only:
 #     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/itharbors/agent-tools/main/install.ps1))) -Tools chrome-ctl
 param(
-  [string[]]$Tools = @("chrome-ctl", "desktop-ctl", "computer-use", "desktop-agent-router"),
+  [string[]]$Tools = @("chrome-ctl", "desktop-ctl", "computer-use", "term-ctl", "doc-ctl", "media-ctl", "notify-ctl", "desktop-agent-router"),
   [string]$Version = "latest",
   [string]$Repo = "itharbors/agent-tools",
   [switch]$NoSkills

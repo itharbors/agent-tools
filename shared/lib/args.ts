@@ -27,6 +27,11 @@ const KNOWN_BOOL_FLAGS = new Set([
   "no-restore-clipboard",
   "full-page",
   "raw",
+  "no-links",
+  "no-pty",
+  "no-enter",
+  "exit",
+  "all-sessions",
 ]);
 
 export function parseCliArgs(argv: string[]): ParsedCliArgs {

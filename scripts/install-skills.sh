@@ -8,9 +8,12 @@ SKILLS=(
   "chrome-ctl:$ROOT_DIR/tools/chrome-ctl"
   "desktop-ctl:$ROOT_DIR/tools/desktop-ctl"
   "computer-use:$ROOT_DIR/tools/computer-use"
+  "term-ctl:$ROOT_DIR/tools/term-ctl"
+  "doc-ctl:$ROOT_DIR/tools/doc-ctl"
+  "media-ctl:$ROOT_DIR/tools/media-ctl"
+  "notify-ctl:$ROOT_DIR/tools/notify-ctl"
 )
 
-# Legacy skill names to clean up if previously linked
 LEGACY_NAMES=("deskctl" "mac-agent-router" "mac-desktop" "mac-ax" "mac-ocr")
 
 link_set() {
@@ -39,5 +42,5 @@ if [ -d "$HOME/.claude" ]; then
 fi
 
 echo ""
-echo "Done! To put all 3 CLI binaries (chrome-ctl, desktop-ctl, computer-use) on PATH, run:"
+echo "Done! To put all 7 CLI binaries on PATH, run:"
 echo "  cd $ROOT_DIR && npm link"

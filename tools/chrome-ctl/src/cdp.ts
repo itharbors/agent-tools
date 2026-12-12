@@ -4,7 +4,14 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DeskError } from "../../../shared/lib/output.ts";
 import { resolveChromeBinary } from "../../../shared/lib/platform.ts";
-import { buildClickExpr, buildHtmlExpr, buildSnapshotExpr, buildTextExpr, buildTypeExpr } from "./dom-scripts.ts";
+import {
+  buildClickExpr,
+  buildHtmlExpr,
+  buildMarkdownExpr,
+  buildSnapshotExpr,
+  buildTextExpr,
+  buildTypeExpr,
+} from "./dom-scripts.ts";
 
 export const DEFAULT_CDP_PORT = 9222;
 
@@ -354,6 +361,18 @@ export async function cdpHtml(port: number, opts: { tab?: string; selector?: str
   });
 }
 
+export async function cdpMarkdown(
+  port: number,
+  opts: { tab?: string; selector?: string; maxLength?: number; includeLinks?: boolean },
+): Promise<unknown> {
+  return await withTargetClient(port, opts.tab, async (client) => {
+    return await evalOnClient(
+      client,
+      buildMarkdownExpr(opts.selector ?? "", opts.maxLength ?? 30_000, opts.includeLinks !== false),
+    );
+  });
+}
+
 export async function cdpSnapshot(port: number, opts: { tab?: string; maxElements?: number }): Promise<unknown> {
   return await withTargetClient(port, opts.tab, async (client) => {
     return await evalOnClient(client, buildSnapshotExpr(opts.maxElements ?? 150));
@@ -388,7 +407,11 @@ export async function cdpWait(
         `(() => {
           const sel = ${JSON.stringify(opts.selector ?? "")};
           const txt = ${JSON.stringify(opts.text ?? "")};
-          if (sel && !document.querySelector(sel)) return false;
+          function resolveSel(s) {
+            const m = /^@?e(\d+)$/i.exec(s.trim());
+            return m ? document.querySelector('[data-agent-ref="e' + m[1] + '"]') : document.querySelector(s);
+          }
+          if (sel && !resolveSel(sel)) return false;
           if (txt && !(document.body?.innerText || "").includes(txt)) return false;
           return true;
         })()`,

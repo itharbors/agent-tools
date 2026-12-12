@@ -20,7 +20,7 @@ interface ToolSpec {
 const TOOLS: ToolSpec[] = [
   {
     name: "chrome-ctl",
-    description: "Cross-platform Google Chrome / Chromium automation CLI for AI agents (CDP 9222, MV3 Extension bridge, Managed profile, macOS AppleScript)",
+    description: "Cross-platform Google Chrome / Chromium automation CLI for AI agents (CDP 9222, MV3 Extension bridge, Managed profile, @e1 refs, DOM-to-Markdown)",
     needsPlatforms: false,
     extraDirs: ["extension"],
   },
@@ -33,6 +33,26 @@ const TOOLS: ToolSpec[] = [
     name: "computer-use",
     description: "Cross-platform visual & input fallback CLI for AI agents (macOS, Windows, Linux): 1:1 screenshots, local OCR & click-by-text, mouse, and keyboard",
     needsPlatforms: true,
+  },
+  {
+    name: "term-ctl",
+    description: "Cross-platform persistent interactive terminal (PTY) & background process controller for AI agents",
+    needsPlatforms: false,
+  },
+  {
+    name: "doc-ctl",
+    description: "Zero-dependency local document reader & writer for AI agents: PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV/TSV, and HTML",
+    needsPlatforms: false,
+  },
+  {
+    name: "media-ctl",
+    description: "Cross-platform screen recording audit trail, video keyframe extraction, media inspection, and offline TTS/STT for AI agents",
+    needsPlatforms: false,
+  },
+  {
+    name: "notify-ctl",
+    description: "Human-in-the-loop notifications for AI agents across OS desktop, Feishu/Lark, DingTalk, WeCom, Slack, Discord, Telegram, and webhooks",
+    needsPlatforms: false,
   },
 ];
 

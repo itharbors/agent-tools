@@ -218,7 +218,8 @@ async function handleRpc(method, params) {
       const data = await runInTab(
         tab.id,
         (selector, maxLen) => {
-          const el = selector ? document.querySelector(selector) : document.body;
+          const m = selector ? /^@?e(\d+)$/i.exec(selector.trim()) : null;
+          const el = selector ? document.querySelector(m ? `[data-agent-ref="e${m[1]}"]` : selector) : document.body;
           if (!el) return { error: `Selector not found: ${selector}` };
           const text = (el.innerText || el.textContent || "").trim();
           return {
@@ -239,7 +240,8 @@ async function handleRpc(method, params) {
       const data = await runInTab(
         tab.id,
         (selector, maxLen) => {
-          const el = selector ? document.querySelector(selector) : document.documentElement;
+          const m = selector ? /^@?e(\d+)$/i.exec(selector.trim()) : null;
+          const el = selector ? document.querySelector(m ? `[data-agent-ref="e${m[1]}"]` : selector) : document.documentElement;
           if (!el) return { error: `Selector not found: ${selector}` };
           const html = el.outerHTML || "";
           return {
@@ -255,13 +257,71 @@ async function handleRpc(method, params) {
       return data;
     }
 
+    case "markdown": {
+      const tab = await resolveTab(params);
+      const data = await runInTab(
+        tab.id,
+        (selector, maxLen, includeLinks) => {
+          const root = selector
+            ? document.querySelector(selector)
+            : document.querySelector('article, main, [role="main"]') || document.body;
+          if (!root) return { error: `Selector not found: ${selector}` };
+          const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "CANVAS", "IFRAME", "TEMPLATE"]);
+          function isHidden(n) {
+            if (n.nodeType !== 1) return false;
+            if (SKIP.has(n.tagName)) return true;
+            if (n.getAttribute("aria-hidden") === "true" || n.hasAttribute("hidden")) return true;
+            const st = getComputedStyle(n);
+            return st.display === "none" || st.visibility === "hidden";
+          }
+          function walk(n, d = 0) {
+            if (!n) return "";
+            if (n.nodeType === 3) return String(n.nodeValue || "").replace(/[ \t\r\n]+/g, " ");
+            if (n.nodeType !== 1 || isHidden(n)) return "";
+            const tag = n.tagName.toUpperCase();
+            if (tag === "BR") return "\n";
+            if (/^H[1-6]$/.test(tag)) {
+              const t = Array.from(n.childNodes).map((c) => walk(c, d)).join("").trim();
+              return t ? `\n\n${"#".repeat(Number(tag[1]))} ${t}\n\n` : "";
+            }
+            if (tag === "PRE") return `\n\n\`\`\`\n${(n.textContent || "").replace(/\n+$/, "")}\n\`\`\`\n\n`;
+            if (tag === "CODE") return n.textContent ? `\`${n.textContent.trim()}\`` : "";
+            if (tag === "STRONG" || tag === "B") return `**${Array.from(n.childNodes).map((c) => walk(c, d)).join("").trim()}**`;
+            if (tag === "EM" || tag === "I") return `*${Array.from(n.childNodes).map((c) => walk(c, d)).join("").trim()}*`;
+            if (tag === "A") {
+              const t = Array.from(n.childNodes).map((c) => walk(c, d)).join("").trim();
+              const href = n.href || "";
+              return !t ? "" : includeLinks && href && !href.startsWith("javascript:") ? `[${t}](${href})` : t;
+            }
+            if (tag === "UL" || tag === "OL") {
+              let i = 1;
+              const lines = Array.from(n.children)
+                .filter((c) => c.tagName.toUpperCase() === "LI" && !isHidden(c))
+                .map((c) => `${"  ".repeat(d)}${tag === "OL" ? `${i++}. ` : "- "}${Array.from(c.childNodes).map((x) => walk(x, d + 1)).join("").trim()}`);
+              return lines.length ? `\n${lines.join("\n")}\n` : "";
+            }
+            const inner = Array.from(n.childNodes).map((c) => walk(c, d)).join("");
+            return ["P", "DIV", "SECTION", "ARTICLE", "MAIN", "TR"].includes(tag) && inner.trim() ? `\n\n${inner.trim()}\n\n` : inner;
+          }
+          const md = walk(root).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+          return { title: document.title, url: location.href, length: md.length, markdown: maxLen > 0 ? md.slice(0, maxLen) : md };
+        },
+        [params.selector || "", Number(params.maxLength) || 30000, params.includeLinks !== false],
+      );
+      if (data && data.error) throw new Error(data.error);
+      return data;
+    }
+
     case "snapshot": {
       const tab = await resolveTab(params);
       return await runInTab(
         tab.id,
         (maxElements) => {
+          for (const old of document.querySelectorAll("[data-agent-ref]")) {
+            old.removeAttribute("data-agent-ref");
+          }
           const selector =
-            'a, button, input, textarea, select, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="textbox"], [contenteditable="true"]';
+            'a, button, input, textarea, select, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="textbox"], [contenteditable="true"]';
           const els = Array.from(document.querySelectorAll(selector));
           const items = [];
           function cssPath(el) {
@@ -292,11 +352,14 @@ async function handleRpc(method, params) {
             if (rect.width < 2 || rect.height < 2) continue;
             const style = getComputedStyle(el);
             if (style.visibility === "hidden" || style.display === "none") continue;
+            const refToken = `e${items.length + 1}`;
+            el.setAttribute("data-agent-ref", refToken);
             const text = (el.innerText || el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("title") || "")
               .replace(/\s+/g, " ")
               .trim()
               .slice(0, 120);
             items.push({
+              ref: `@${refToken}`,
               index: items.length,
               tag: el.tagName.toLowerCase(),
               role: el.getAttribute("role") || undefined,
@@ -326,8 +389,13 @@ async function handleRpc(method, params) {
         (selector, textQuery, idx) => {
           let el = null;
           if (selector) {
-            const list = document.querySelectorAll(selector);
-            el = list[idx] || list[0] || null;
+            const m = /^@?e(\d+)$/i.exec(selector.trim());
+            if (m) {
+              el = document.querySelector(`[data-agent-ref="e${m[1]}"]`);
+            } else {
+              const list = document.querySelectorAll(selector);
+              el = list[idx] || list[0] || null;
+            }
           } else if (textQuery) {
             const q = textQuery.toLowerCase();
             const candidates = Array.from(
@@ -364,7 +432,8 @@ async function handleRpc(method, params) {
       const res = await runInTab(
         tab.id,
         (selector, text, clear, submit) => {
-          const el = selector ? document.querySelector(selector) : document.activeElement;
+          const m = selector ? /^@?e(\d+)$/i.exec(selector.trim()) : null;
+          const el = selector ? document.querySelector(m ? `[data-agent-ref="e${m[1]}"]` : selector) : document.activeElement;
           if (!el) return { error: `Element not found: ${selector}` };
           el.scrollIntoView?.({ behavior: "instant", block: "center" });
           el.focus?.();

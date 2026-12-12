@@ -1,13 +1,17 @@
 {
   "name": "@itharbors/agent-tools",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "Cross-platform desktop & browser automation CLI tools and Agent Skills (macOS, Windows, Linux): chrome-ctl, desktop-ctl, computer-use",
+  "description": "7 modular cross-platform CLI tools and Agent Skills (macOS, Windows, Linux): chrome-ctl, desktop-ctl, computer-use, term-ctl, doc-ctl, media-ctl, notify-ctl",
   "type": "module",
   "bin": {
     "chrome-ctl": "./tools/chrome-ctl/bin/chrome-ctl",
     "desktop-ctl": "./tools/desktop-ctl/bin/desktop-ctl",
-    "computer-use": "./tools/computer-use/bin/computer-use"
+    "computer-use": "./tools/computer-use/bin/computer-use",
+    "term-ctl": "./tools/term-ctl/bin/term-ctl",
+    "doc-ctl": "./tools/doc-ctl/bin/doc-ctl",
+    "media-ctl": "./tools/media-ctl/bin/media-ctl",
+    "notify-ctl": "./tools/notify-ctl/bin/notify-ctl"
   },
   "engines": {
     "node": ">=22.6.0"
@@ -38,10 +42,12 @@
     "computer-use",
     "chrome",
     "cdp",
-    "accessibility",
-    "uiautomation",
-    "at-spi",
-    "ocr"
+    "pty",
+    "docx",
+    "xlsx",
+    "pdf",
+    "ocr",
+    "webhook"
   ],
   "license": "Apache-2.0"
 }
