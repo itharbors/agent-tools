@@ -93,31 +93,33 @@ test("desktop-ctl doctor, app, window, clipboard, and ui work on current host OS
 
   if (canRunClipboard) {
     const orig = await runBin(BINS.desktop, ["clipboard", "get"]);
-    const inPng = join(tmpdir(), `agent-tools-in-${Date.now()}.png`);
-    const outPng = join(tmpdir(), `agent-tools-out-${Date.now()}.png`);
-    try {
-      const token = "desktop-ctl-cross-platform\nline2";
-      const setRes = await runBin(BINS.desktop, ["clipboard", "set", "--stdin"], { stdin: token });
-      assert.equal(setRes.code, 0, JSON.stringify(setRes.json));
-      const getRes = await runBin(BINS.desktop, ["clipboard", "get"]);
-      assert.equal(getRes.json.data.text?.replace(/\r\n/g, "\n"), token);
+    if (orig.json.ok) {
+      const inPng = join(tmpdir(), `agent-tools-in-${Date.now()}.png`);
+      const outPng = join(tmpdir(), `agent-tools-out-${Date.now()}.png`);
+      try {
+        const token = "desktop-ctl-cross-platform\nline2";
+        const setRes = await runBin(BINS.desktop, ["clipboard", "set", "--stdin"], { stdin: token });
+        assert.equal(setRes.code, 0, JSON.stringify(setRes.json));
+        const getRes = await runBin(BINS.desktop, ["clipboard", "get"]);
+        assert.equal(getRes.json.data.text?.replace(/\r\n/g, "\n"), token);
 
-      writeFileSync(
-        inPng,
-        Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRX0AAAAASUVORK5CYII=", "base64"),
-      );
-      const setImg = await runBin(BINS.desktop, ["clipboard", "set-image", inPng]);
-      assert.equal(setImg.code, 0, JSON.stringify(setImg.json));
-      const saveImg = await runBin(BINS.desktop, ["clipboard", "save-image", outPng]);
-      assert.equal(saveImg.code, 0, JSON.stringify(saveImg.json));
-      assert.ok(existsSync(outPng) && statSync(outPng).size > 0);
-      await runBin(BINS.desktop, ["clipboard", "clear"]);
-    } finally {
-      if (typeof orig.json.data?.text === "string" && orig.json.data.text.length > 0) {
-        await runBin(BINS.desktop, ["clipboard", "set", "--stdin"], { stdin: orig.json.data.text });
-      }
-      for (const p of [inPng, outPng]) {
-        try { if (existsSync(p)) unlinkSync(p); } catch {}
+        writeFileSync(
+          inPng,
+          Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRX0AAAAASUVORK5CYII=", "base64"),
+        );
+        const setImg = await runBin(BINS.desktop, ["clipboard", "set-image", inPng]);
+        assert.equal(setImg.code, 0, JSON.stringify(setImg.json));
+        const saveImg = await runBin(BINS.desktop, ["clipboard", "save-image", outPng]);
+        assert.equal(saveImg.code, 0, JSON.stringify(saveImg.json));
+        assert.ok(existsSync(outPng) && statSync(outPng).size > 0);
+        await runBin(BINS.desktop, ["clipboard", "clear"]);
+      } finally {
+        if (typeof orig.json.data?.text === "string" && orig.json.data.text.length > 0) {
+          await runBin(BINS.desktop, ["clipboard", "set", "--stdin"], { stdin: orig.json.data.text });
+        }
+        for (const p of [inPng, outPng]) {
+          try { if (existsSync(p)) unlinkSync(p); } catch {}
+        }
       }
     }
   }

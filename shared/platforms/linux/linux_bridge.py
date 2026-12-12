@@ -663,6 +663,28 @@ def handle_windows(args: ParsedArgs) -> "NoReturn":  # type: ignore[name-defined
         write_fail("INVALID_ARGS", f"Unknown windows subcommand: {sub}")
 
 
+def is_atspi_bus_active() -> bool:
+    if os.environ.get("AT_SPI_BUS_ADDRESS"):
+        return True
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        return False
+    if shutil.which("dbus-send"):
+        res = run_cmd(
+            [
+                "dbus-send",
+                "--session",
+                "--dest=org.a11y.Bus",
+                "--type=method_call",
+                "--print-reply",
+                "/org/a11y/bus",
+                "org.a11y.Bus.GetAddress",
+            ],
+            timeout=3.0,
+        )
+        return res.returncode == 0
+    return False
+
+
 def handle_ax(args: ParsedArgs) -> "NoReturn":  # type: ignore[name-defined]
     try:
         import gi  # type: ignore
@@ -673,6 +695,12 @@ def handle_ax(args: ParsedArgs) -> "NoReturn":  # type: ignore[name-defined]
         write_fail(
             "AT_SPI_UNAVAILABLE",
             "Linux AT-SPI2 Python bindings not installed (`sudo apt install python3-gi gir1.2-atspi-2.0`).",
+        )
+
+    if not is_atspi_bus_active():
+        write_fail(
+            "AT_SPI_UNAVAILABLE",
+            "AT-SPI accessibility D-Bus (org.a11y.Bus) is not running in this session.",
         )
 
     desktop = Atspi.get_desktop(0)
