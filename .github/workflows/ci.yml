@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install Linux desktop test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool wmctrl xclip scrot tesseract-ocr python3-gi gir1.2-atspi-2.0
+
+      - name: Build Universal macOS native bridge
+        if: runner.os == 'macOS'
+        run: |
+          UNIVERSAL=1 bash ./scripts/build-native.sh
+          file shared/platforms/darwin/bin/mac-bridge
+
+      - name: Run test suite (Linux Xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm test
+
+      - name: Run test suite (macOS / Windows)
+        if: runner.os != 'Linux'
+        run: npm test

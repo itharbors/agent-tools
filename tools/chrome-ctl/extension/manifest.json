@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "deskctl Chrome Bridge",
+  "version": "0.1.0",
+  "description": "Connects your existing Chrome browser to the local deskctl CLI agent toolkit over ws://127.0.0.1:9333 without needing --remote-debugging-port.",
+  "permissions": ["tabs", "scripting", "activeTab", "storage", "alarms"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "deskctl Bridge",
+    "default_popup": "popup.html"
+  }
+}

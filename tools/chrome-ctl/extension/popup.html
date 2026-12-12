@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>deskctl Bridge</title>
+    <style>
+      body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; width: 250px; padding: 12px; margin: 0; font-size: 13px; }
+      .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+      .dot { width: 10px; height: 10px; border-radius: 50%; background: #dc2626; }
+      .dot.on { background: #16a34a; }
+      input { width: 80px; padding: 4px 6px; }
+      button { padding: 5px 10px; cursor: pointer; }
+      .err { color: #b91c1c; font-size: 11px; margin-top: 6px; word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <div class="row">
+      <div id="dot" class="dot"></div>
+      <strong id="status">Checking...</strong>
+    </div>
+    <div class="row">
+      <label for="port">Port:</label>
+      <input id="port" type="number" value="9333" />
+      <button id="reconnect">Reconnect</button>
+    </div>
+    <div id="err" class="err"></div>
+    <script src="popup.js"></script>
+  </body>
+</html>

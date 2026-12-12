@@ -1,0 +1,47 @@
+{
+  "name": "@itharbors/agent-tools",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Cross-platform desktop & browser automation CLI tools and Agent Skills (macOS, Windows, Linux): chrome-ctl, desktop-ctl, computer-use",
+  "type": "module",
+  "bin": {
+    "chrome-ctl": "./tools/chrome-ctl/bin/chrome-ctl",
+    "desktop-ctl": "./tools/desktop-ctl/bin/desktop-ctl",
+    "computer-use": "./tools/computer-use/bin/computer-use"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itharbors/agent-tools.git"
+  },
+  "homepage": "https://github.com/itharbors/agent-tools",
+  "bugs": {
+    "url": "https://github.com/itharbors/agent-tools/issues"
+  },
+  "scripts": {
+    "build": "bash ./scripts/build-native.sh && node ./scripts/build-release.ts",
+    "build:native": "bash ./scripts/build-native.sh",
+    "build:release": "node ./scripts/build-release.ts",
+    "install:skills": "bash ./scripts/install-skills.sh",
+    "test": "node --test ./tests/smoke.test.ts",
+    "chrome:bridge": "node ./tools/chrome-ctl/bin/chrome-ctl bridge start"
+  },
+  "keywords": [
+    "agent",
+    "agent-skills",
+    "cross-platform",
+    "macos",
+    "windows",
+    "linux",
+    "computer-use",
+    "chrome",
+    "cdp",
+    "accessibility",
+    "uiautomation",
+    "at-spi",
+    "ocr"
+  ],
+  "license": "Apache-2.0"
+}

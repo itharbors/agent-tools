@@ -1,0 +1,128 @@
+name: Release Packages
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  check-version:
+    name: Check if version needs release
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Determine release tag
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            VER="${TAG#v}"
+          else
+            VER="$(node -p 'require("./package.json").version')"
+            TAG="v${VER}"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; skipping automatic publish."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Release $TAG does not exist yet; proceeding with release."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    name: Verify (${{ matrix.os }})
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool wmctrl xclip scrot tesseract-ocr python3-gi gir1.2-atspi-2.0
+      - if: runner.os == 'macOS'
+        run: UNIVERSAL=1 bash ./scripts/build-native.sh
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm test
+      - if: runner.os != 'Linux'
+        run: npm test
+
+  publish:
+    name: Build & Publish Standalone Packages
+    needs: [check-version, verify]
+    if: needs.check-version.outputs.should_release == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Build Universal macOS bridge & standalone packages
+        run: |
+          UNIVERSAL=1 bash ./scripts/build-native.sh
+          file shared/platforms/darwin/bin/mac-bridge
+          node ./scripts/build-release.ts
+
+      - name: Package standalone tar.gz, zip, and SHA256 checksums
+        env:
+          TAG: ${{ needs.check-version.outputs.tag }}
+        run: |
+          mkdir -p dist-assets
+          PACKAGES=("chrome-ctl" "desktop-ctl" "computer-use" "desktop-agent-router")
+          for pkg in "${PACKAGES[@]}"; do
+            tar -czf "dist-assets/${pkg}-${TAG}.tar.gz" -C release "${pkg}"
+            (cd release && zip -qr "../dist-assets/${pkg}-${TAG}.zip" "${pkg}")
+          done
+          (cd dist-assets && shasum -a 256 *.tar.gz *.zip > checksums.txt)
+          cat dist-assets/checksums.txt
+
+      - name: Create GitHub Release with standalone tool packages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check-version.outputs.tag }}
+        run: |
+          gh release create "$TAG" dist-assets/* \
+            --target "${{ github.sha }}" \
+            --title "$TAG" \
+            --generate-notes
+
+      - name: Publish standalone packages to npm (when NPM_TOKEN is configured)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "NPM_TOKEN secret is not configured; skipping npm registry publish (GitHub Release assets are already live)."
+            exit 0
+          fi
+          for pkg in chrome-ctl desktop-ctl computer-use; do
+            echo "Publishing @itharbors/${pkg} to npm ..."
+            (cd "release/${pkg}" && npm publish --provenance --access public)
+          done

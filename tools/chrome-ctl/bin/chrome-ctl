@@ -1,0 +1,23 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const cliPath = resolve(here, "../src/cli.ts");
+const moduleUrl = new URL("../src/cli.ts", import.meta.url);
+
+try {
+  const mod = await import(moduleUrl.href);
+  await mod.main(process.argv.slice(2));
+} catch (err) {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (msg.includes("Unknown file extension") || msg.includes("ERR_UNKNOWN_FILE_EXTENSION")) {
+    const res = spawnSync(process.execPath, ["--experimental-strip-types", cliPath, ...process.argv.slice(2)], {
+      stdio: "inherit",
+    });
+    process.exit(res.status ?? 1);
+  }
+  console.error(JSON.stringify({ ok: false, error: { code: "BOOT_ERROR", message: msg } }));
+  process.exit(1);
+}
