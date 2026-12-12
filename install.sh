@@ -49,8 +49,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
-if [ "$NODE_MAJOR" -lt 22 ]; then
+if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 6) ? 0 : 1)'; then
   echo "Error: Node.js >= 22.6 is required (detected $(node -v))." >&2
   exit 1
 fi
@@ -73,28 +72,19 @@ BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
 echo "Installing from ${REPO} (${TAG}) ..."
 
 CHECKSUM_FILE="$TMP_DIR/checksums.txt"
-HAVE_CHECKSUMS=0
-if curl -fsSL "${BASE_URL}/checksums.txt" -o "$CHECKSUM_FILE" 2>/dev/null; then
-  HAVE_CHECKSUMS=1
-fi
+curl -fsSL "${BASE_URL}/checksums.txt" -o "$CHECKSUM_FILE"
 
 verify_sha256() {
-  local archive_name="$1"
-  local archive_path="$2"
-  if [ "$HAVE_CHECKSUMS" -ne 1 ]; then return 0; fi
-  local expected
-  expected="$(grep "  ${archive_name}\$" "$CHECKSUM_FILE" | awk '{print $1}' || true)"
-  if [ -z "$expected" ]; then return 0; fi
-  local actual=""
-  if command -v shasum >/dev/null 2>&1; then
-    actual="$(shasum -a 256 "$archive_path" | awk '{print $1}')"
-  elif command -v sha256sum >/dev/null 2>&1; then
-    actual="$(sha256sum "$archive_path" | awk '{print $1}')"
-  fi
-  if [ -n "$actual" ] && [ "$actual" != "$expected" ]; then
-    echo "Error: SHA256 mismatch for ${archive_name} (expected ${expected}, got ${actual})" >&2
-    exit 1
-  fi
+  node - "$1" "$2" "$CHECKSUM_FILE" <<'NODE'
+const fs = require("node:fs");
+const [name, path, manifest] = process.argv.slice(2);
+const matches = fs.readFileSync(manifest, "utf8").split(/\r?\n/)
+  .map(line => line.split(/\s+/)).filter(([, file]) => file === name);
+const actual = require("node:crypto").createHash("sha256").update(fs.readFileSync(path)).digest("hex");
+if (matches.length !== 1 || matches[0][0].toLowerCase() !== actual) {
+  throw new Error("Missing, duplicate or invalid SHA256 for " + name);
+}
+NODE
 }
 
 mkdir -p "$INSTALL_ROOT/packages" "$BIN_DIR"
@@ -104,16 +94,19 @@ link_skill_to_agents() {
   local pkg_dir="$2"
   if [ "$LINK_SKILLS" -ne 1 ]; then return 0; fi
 
-  for target_base in "$HOME/.agents/skills" "$HOME/.gemini/config/skills"; do
+  local bases=("$HOME/.agents/skills" "$HOME/.gemini/config/skills")
+  if [ -d "$HOME/.claude" ]; then bases+=("$HOME/.claude/skills"); fi
+  for target_base in "${bases[@]}"; do
     mkdir -p "$target_base"
-    rm -rf "$target_base/$name"
-    ln -s "$pkg_dir" "$target_base/$name"
+    local target="$target_base/$name"
+    if [ -L "$target" ] && [ "$(readlink "$target")" = "$pkg_dir" ]; then continue; fi
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      echo "Keeping existing skill: $target" >&2
+      continue
+    fi
+    ln -s "$pkg_dir" "$target"
+    echo "     Linked skill: $target"
   done
-  if [ -d "$HOME/.claude" ]; then
-    mkdir -p "$HOME/.claude/skills"
-    rm -rf "$HOME/.claude/skills/$name"
-    ln -s "$pkg_dir" "$HOME/.claude/skills/$name"
-  fi
 }
 
 for pkg in "${SELECTED[@]}"; do
@@ -123,9 +116,17 @@ for pkg in "${SELECTED[@]}"; do
   verify_sha256 "$ARCHIVE" "$TMP_DIR/$ARCHIVE"
 
   DEST="$INSTALL_ROOT/packages/$pkg"
-  rm -rf "$DEST"
-  mkdir -p "$DEST"
-  tar -xzf "$TMP_DIR/$ARCHIVE" -C "$DEST" --strip-components=1
+  STAGE="$(mktemp -d "$INSTALL_ROOT/packages/.stage.XXXXXXXX")"
+  tar -xzf "$TMP_DIR/$ARCHIVE" -C "$STAGE" --strip-components=1
+  test -f "$STAGE/SKILL.md"
+  if [ -e "$DEST" ] || [ -L "$DEST" ]; then
+    BACKUP="$(mktemp -d "$INSTALL_ROOT/packages/.previous.XXXXXXXX")"
+    mv "$DEST" "$BACKUP/$pkg"
+    if ! mv "$STAGE" "$DEST"; then mv "$BACKUP/$pkg" "$DEST"; exit 1; fi
+    echo "     Previous package: $BACKUP/$pkg"
+  else
+    mv "$STAGE" "$DEST"
+  fi
 
   if [ -f "$DEST/bin/$pkg" ]; then
     chmod +x "$DEST/bin/$pkg"
@@ -141,7 +142,6 @@ for pkg in "${SELECTED[@]}"; do
   fi
   if [ -f "$DEST/SKILL.md" ]; then
     link_skill_to_agents "$pkg" "$DEST"
-    echo "     Linked Skill : $pkg"
   fi
 done
 

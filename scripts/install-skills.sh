@@ -14,24 +14,20 @@ SKILLS=(
   "notify-ctl:$ROOT_DIR/tools/notify-ctl"
 )
 
-LEGACY_NAMES=("deskctl" "mac-agent-router" "mac-desktop" "mac-ax" "mac-ocr")
-
 link_set() {
   local base_dir="$1"
   local label="$2"
   mkdir -p "$base_dir"
-  for old in "${LEGACY_NAMES[@]}"; do
-    if [ -L "$base_dir/$old" ]; then
-      rm -f "$base_dir/$old"
-    fi
-  done
   for entry in "${SKILLS[@]}"; do
     local name="${entry%%:*}"
     local src="${entry#*:}"
-    rm -rf "$base_dir/$name"
+    if [ -e "$base_dir/$name" ] || [ -L "$base_dir/$name" ]; then
+      echo "Keeping existing skill: $base_dir/$name"
+      continue
+    fi
     ln -s "$src" "$base_dir/$name"
   done
-  echo "Linked ${#SKILLS[@]} skills into $label ($base_dir)"
+  echo "Checked skills for $label ($base_dir)"
 }
 
 link_set "$HOME/.gemini/config/skills" "Antigravity global"

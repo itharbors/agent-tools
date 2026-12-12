@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { DeskError } from "../../../shared/lib/output.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const DAEMON_SCRIPT = resolve(here, "./daemon.ts");
+const DAEMON_SCRIPT = resolve(here, import.meta.url.endsWith(".ts") ? "daemon.ts" : "daemon.js");
 const SESSIONS_DIR = join(homedir(), ".agent-tools", "term-sessions");
 
 export interface SessionMeta {
@@ -63,7 +63,7 @@ async function callDaemon<T = Record<string, unknown>>(meta: SessionMeta, endpoi
     return parsed.data as T;
   } catch (err) {
     if (err instanceof DeskError) throw err;
-    throw new DeskError("DAEMON_UNREACHABLE", `Session daemon for "${meta.name}" is no longer running`);
+    throw new DeskError("DAEMON_UNREACHABLE", `Session daemon for "${meta.name}" is unreachable`);
   } finally {
     clearTimeout(timer);
   }
@@ -83,17 +83,25 @@ export async function startSession(opts: {
   const metaPath = metaFilePath(name);
 
   if (existsSync(metaPath)) {
+    const existing = loadMeta(name);
+    // A timeout is not evidence that the daemon has exited.
     try {
-      const existing = loadMeta(name);
+      process.kill(existing.daemonPid, 0);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
+      unlinkSync(metaPath);
+    }
+    if (existsSync(metaPath)) {
       const st = await callDaemon<{ status: string }>(existing, "/status");
-      if (st.status === "running") {
+      if (st.status !== "exited") {
         throw new DeskError("SESSION_EXISTS", `Session "${name}" is already running. Stop it first or pick another --name.`);
       }
-    } catch (err) {
-      if (err instanceof DeskError && err.code === "SESSION_EXISTS") throw err;
-      try {
-        unlinkSync(metaPath);
-      } catch {}
+      await callDaemon(existing, "/stop");
+      const deadline = Date.now() + 3000;
+      while (existsSync(metaPath) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      if (existsSync(metaPath)) throw new DeskError("SESSION_EXISTS", "Previous session still shutting down");
     }
   }
 
@@ -121,7 +129,7 @@ export async function startSession(opts: {
     if (existsSync(metaPath)) {
       try {
         const meta = loadMeta(name);
-        if (meta.port > 0) {
+        if (meta.token === token && meta.port > 0) {
           return await callDaemon(meta, "/status");
         }
       } catch {}
@@ -142,10 +150,7 @@ export async function listSessions(): Promise<{ sessions: unknown[] }> {
       const live = await callDaemon(meta, "/status");
       sessions.push(live);
     } catch {
-      // Stale daemon metadata file; clean up automatically
-      try {
-        unlinkSync(full);
-      } catch {}
+      sessions.push({ name: file.slice(0, -5), status: "unreachable" });
     }
   }
   return { sessions };

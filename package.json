@@ -29,7 +29,8 @@
     "build:native": "bash ./scripts/build-native.sh",
     "build:release": "node ./scripts/build-release.ts",
     "install:skills": "bash ./scripts/install-skills.sh",
-    "test": "node --test ./tests/smoke.test.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test ./tests/smoke.test.ts ./tests/regression.test.ts",
     "chrome:bridge": "node ./tools/chrome-ctl/bin/chrome-ctl bridge start"
   },
   "keywords": [
@@ -49,5 +50,9 @@
     "ocr",
     "webhook"
   ],
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@types/node": "22.15.21",
+    "typescript": "5.8.3"
+  }
 }

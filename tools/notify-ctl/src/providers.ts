@@ -32,7 +32,31 @@ export function computeDingTalkSignedUrl(baseUrl: string, timestampMs: number, s
   return `${baseUrl}${sep}timestamp=${timestampMs}&sign=${sign}`;
 }
 
-async function postJson(url: string, payload: unknown): Promise<{ status: number; response: unknown }> {
+function checkDelivery(channel: NotifyChannel, response: unknown): void {
+  const data = (response ?? {}) as Record<string, unknown>;
+  let accepted = true;
+  switch (channel) {
+    case "wecom":
+    case "dingtalk":
+      accepted = String(data.errcode) === "0";
+      break;
+    case "feishu":
+    case "lark":
+      accepted = String(data.code ?? data.StatusCode ?? data.errcode) === "0";
+      break;
+    case "telegram":
+      accepted = data.ok === true;
+      break;
+    case "slack":
+      accepted = response === "ok" || data.ok === true;
+      break;
+  }
+  if (!accepted) {
+    throw new DeskError("WEBHOOK_REJECTED", `${channel} did not confirm delivery`, { response });
+  }
+}
+
+async function postJson(channel: NotifyChannel, url: string, payload: unknown): Promise<{ status: number; response: unknown }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
@@ -50,6 +74,7 @@ async function postJson(url: string, payload: unknown): Promise<{ status: number
     if (!res.ok) {
       throw new DeskError("WEBHOOK_HTTP_ERROR", `Webhook returned HTTP ${res.status}`, { response: parsed });
     }
+    checkDelivery(channel, parsed);
     return { status: res.status, response: parsed };
   } finally {
     clearTimeout(timer);
@@ -65,7 +90,8 @@ export async function dispatchNotification(input: SendNotifyInput): Promise<Reco
       await runOsascript(`display notification ${JSON.stringify(message)} with title ${JSON.stringify(title)}`, "AppleScript");
     } else if (platform === "win32") {
       const ps = `Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(3000, ${JSON.stringify(title)}, ${JSON.stringify(message)}, [System.Windows.Forms.ToolTipIcon]::Info); Start-Sleep -Milliseconds 500; $n.Dispose()`;
-      await execCmd("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps]);
+      const res = await execCmd("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps]);
+      if (res.code !== 0) throw new DeskError("NOTIFY_ERROR", res.stderr.trim() || "PowerShell notification failed");
     } else {
       const urgency = level === "error" ? "critical" : "normal";
       const res = await execCmd("notify-send", ["-u", urgency, title, message]);
@@ -97,7 +123,7 @@ export async function dispatchNotification(input: SendNotifyInput): Promise<Reco
       payload.timestamp = String(ts);
       payload.sign = computeFeishuSign(ts, input.secret);
     }
-    const res = await postJson(input.url, payload);
+    const res = await postJson(channel, input.url, payload);
     return { sent: true, channel, ...res };
   }
 
@@ -111,7 +137,7 @@ export async function dispatchNotification(input: SendNotifyInput): Promise<Reco
         text: `### ${title}\n\n${message}`,
       },
     };
-    const res = await postJson(targetUrl, payload);
+    const res = await postJson(channel, targetUrl, payload);
     return { sent: true, channel, ...res };
   }
 
@@ -123,13 +149,13 @@ export async function dispatchNotification(input: SendNotifyInput): Promise<Reco
         content: `**${title}**\n${message}`,
       },
     };
-    const res = await postJson(input.url, payload);
+    const res = await postJson(channel, input.url, payload);
     return { sent: true, channel, ...res };
   }
 
   if (channel === "slack") {
     if (!input.url) throw new DeskError("MISSING_URL", "slack requires --url (or SLACK_WEBHOOK_URL)");
-    const res = await postJson(input.url, { text: `*${title}*\n${message}` });
+    const res = await postJson(channel, input.url, { text: `*${title}*\n${message}` });
     return { sent: true, channel, ...res };
   }
 
@@ -141,7 +167,7 @@ export async function dispatchNotification(input: SendNotifyInput): Promise<Reco
       warn: 0xf59e0b,
       error: 0xef4444,
     };
-    const res = await postJson(input.url, {
+    const res = await postJson(channel, input.url, {
       embeds: [{ title, description: message, color: colors[level] ?? 0x38bdf8 }],
     });
     return { sent: true, channel, ...res };
@@ -162,12 +188,14 @@ export async function dispatchNotification(input: SendNotifyInput): Promise<Reco
       const res = await fetch(`https://api.telegram.org/bot${input.botToken}/sendPhoto`, {
         method: "POST",
         body: form,
+        signal: AbortSignal.timeout(15_000),
       });
       const json = await res.json();
       if (!res.ok) throw new DeskError("TELEGRAM_ERROR", `Telegram HTTP ${res.status}`, json);
+      checkDelivery(channel, json);
       return { sent: true, channel: "telegram", withImage: true, response: json };
     }
-    const res = await postJson(`https://api.telegram.org/bot${input.botToken}/sendMessage`, {
+    const res = await postJson(channel, `https://api.telegram.org/bot${input.botToken}/sendMessage`, {
       chat_id: input.chatId,
       text: caption,
       parse_mode: "Markdown",
@@ -177,7 +205,7 @@ export async function dispatchNotification(input: SendNotifyInput): Promise<Reco
 
   if (channel === "webhook") {
     if (!input.url) throw new DeskError("MISSING_URL", "webhook requires --url");
-    const res = await postJson(input.url, {
+    const res = await postJson(channel, input.url, {
       title,
       message,
       level,

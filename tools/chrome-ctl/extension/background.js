@@ -262,8 +262,9 @@ async function handleRpc(method, params) {
       const data = await runInTab(
         tab.id,
         (selector, maxLen, includeLinks) => {
+          const ref = selector && /^@?e(\d+)$/i.exec(selector.trim());
           const root = selector
-            ? document.querySelector(selector)
+            ? document.querySelector(ref ? '[data-agent-ref="e' + ref[1] + '"]' : selector)
             : document.querySelector('article, main, [role="main"]') || document.body;
           if (!root) return { error: `Selector not found: ${selector}` };
           const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "CANVAS", "IFRAME", "TEMPLATE"]);

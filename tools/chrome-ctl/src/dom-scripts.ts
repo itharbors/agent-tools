@@ -200,8 +200,9 @@ export function buildMarkdownExpr(selector = "", maxLength = 30000, includeLinks
     const sel = ${JSON.stringify(selector)};
     const maxLen = ${JSON.stringify(maxLength)};
     const includeLinks = ${JSON.stringify(includeLinks)};
+    const ref = /^@?e(\\d+)$/i.exec(sel.trim());
     const root = sel
-      ? document.querySelector(sel)
+      ? document.querySelector(ref ? '[data-agent-ref="e' + ref[1] + '"]' : sel)
       : (document.querySelector('article, main, [role="main"]') || document.body);
     if (!root) return { __error: "Selector not found: " + sel };
 

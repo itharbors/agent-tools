@@ -243,12 +243,12 @@ export function parseXlsxBuffer(buf: Buffer, sheetFilter?: string): { sheets: Pa
     if (!wsXml) continue;
 
     const rows: string[][] = [];
-    for (const rowMatch of wsXml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+    for (const rowMatch of wsXml.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
       const rowArr: string[] = [];
       let nextCol = 0;
-      for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)) {
+      for (const cellMatch of (rowMatch[1] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const attrs = cellMatch[1];
-        const inner = cellMatch[2];
+        const inner = cellMatch[2] ?? "";
         const refM = /\br="([A-Za-z]+)\d+"/.exec(attrs);
         const typeM = /\bt="([^"]+)"/.exec(attrs);
         const colIdx = refM ? colLettersToIndex(refM[1]) : nextCol;

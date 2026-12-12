@@ -59,6 +59,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -85,6 +87,7 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
+      - run: npm ci --ignore-scripts
       - name: Build Universal macOS bridge & standalone packages
         run: |
           UNIVERSAL=1 bash ./scripts/build-native.sh

@@ -1,10 +1,13 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import ts from "typescript";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(here, "..");
-const RELEASE_DIR = join(ROOT, "release");
+const temporary = process.argv.includes("--temporary");
+const RELEASE_DIR = temporary ? mkdtempSync(join(tmpdir(), "agent-release-")) : join(ROOT, "release");
 const SHARED_LIB_DIR = join(ROOT, "shared/lib");
 const SHARED_PLATFORMS_DIR = join(ROOT, "shared/platforms");
 const REPO_URL = "https://github.com/itharbors/agent-tools";
@@ -165,13 +168,29 @@ Licensed under the **Apache License 2.0** — free for personal and commercial u
 `;
 }
 
+function emitModule(outDir: string, file: string, source: string): void {
+  const { outputText } = ts.transpileModule(source, {
+    fileName: file,
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2024,
+      module: ts.ModuleKind.ESNext,
+      rewriteRelativeImportExtensions: true,
+    },
+  });
+  writeFileSync(join(outDir, file.replace(/\.ts$/, ".js")), outputText);
+}
+
 function buildToolRelease(spec: ToolSpec, version: string): { name: string; npmName: string; sharedFiles: string[]; hasPlatforms: boolean } {
   const srcRoot = join(ROOT, "tools", spec.name);
   const outRoot = join(RELEASE_DIR, spec.name);
   mkdirSync(outRoot, { recursive: true });
 
   // 1. Copy bin/, SKILL.md, LICENSE, NOTICE, and optional extra dirs
-  cpSync(join(srcRoot, "bin"), join(outRoot, "bin"), { recursive: true });
+  mkdirSync(join(outRoot, "bin"), { recursive: true });
+  writeFileSync(join(outRoot, "bin", spec.name), `#!/usr/bin/env node
+import { main } from "../src/cli.js";
+await main(process.argv.slice(2));
+`);
   chmodSync(join(outRoot, "bin", spec.name), 0o755);
   cpSync(join(srcRoot, "SKILL.md"), join(outRoot, "SKILL.md"));
   cpSync(join(ROOT, "LICENSE"), join(outRoot, "LICENSE"));
@@ -199,7 +218,7 @@ function buildToolRelease(spec: ToolSpec, version: string): { name: string; npmN
     if (rewritten.includes("../../../shared")) {
       throw new Error(`Unrewritten shared import remained in ${spec.name}/src/${file}`);
     }
-    writeFileSync(join(outSrcDir, file), rewritten, "utf8");
+    emitModule(outSrcDir, file, rewritten);
   }
 
   // 3. Copy ONLY transitively required shared/lib files into src/shared/
@@ -207,7 +226,7 @@ function buildToolRelease(spec: ToolSpec, version: string): { name: string; npmN
   const outSharedDir = join(outSrcDir, "shared");
   mkdirSync(outSharedDir, { recursive: true });
   for (const sf of sharedFiles) {
-    cpSync(join(SHARED_LIB_DIR, sf), join(outSharedDir, sf));
+    emitModule(outSharedDir, sf, readFileSync(join(SHARED_LIB_DIR, sf), "utf8"));
   }
 
   // 4. Copy platforms/ + standalone build-native.sh only for tools that need OS native bridges
@@ -268,28 +287,12 @@ function buildToolRelease(spec: ToolSpec, version: string): { name: string; npmN
   };
   writeFileSync(join(outRoot, "package.json"), JSON.stringify(pkgJson, null, 2) + "\n", "utf8");
 
-  const tsConfig = {
-    compilerOptions: {
-      target: "ES2024",
-      module: "NodeNext",
-      moduleResolution: "NodeNext",
-      strict: true,
-      noEmit: true,
-      allowImportingTsExtensions: true,
-      erasableSyntaxOnly: true,
-      verbatimModuleSyntax: true,
-      skipLibCheck: true,
-    },
-    include: ["src/**/*.ts"],
-  };
-  writeFileSync(join(outRoot, "tsconfig.json"), JSON.stringify(tsConfig, null, 2) + "\n", "utf8");
-
   return { name: spec.name, npmName, sharedFiles, hasPlatforms: spec.needsPlatforms };
 }
 
 function main(): void {
   const rootPkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string };
-  rmSync(RELEASE_DIR, { recursive: true, force: true });
+  if (!temporary) rmSync(RELEASE_DIR, { recursive: true, force: true });
   mkdirSync(RELEASE_DIR, { recursive: true });
 
   const built = TOOLS.map((t) => buildToolRelease(t, rootPkg.version));

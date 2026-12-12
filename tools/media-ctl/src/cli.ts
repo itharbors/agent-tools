@@ -1,4 +1,5 @@
-import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { fork, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
@@ -16,6 +17,8 @@ interface RecordingMeta {
   outPath: string;
   backend: string;
   startedAt: number;
+  workerPid: number;
+  recordingId: string;
 }
 
 function whichBin(name: string): string | null {
@@ -35,6 +38,14 @@ function isPidAlive(pid: number): boolean {
   } catch {
     return false;
   }
+}
+
+function controlPath(meta: RecordingMeta): string {
+  return join(RECORDINGS_DIR, `${meta.recordingId}.stop`);
+}
+
+function recordingActive(meta: RecordingMeta): boolean {
+  return Boolean(meta.recordingId && existsSync(controlPath(meta) + ".active") && isPidAlive(meta.workerPid));
 }
 
 function detectBackends() {
@@ -162,7 +173,7 @@ async function startScreenRecording(opts: {
   const metaPath = join(RECORDINGS_DIR, `${name}.json`);
   if (existsSync(metaPath)) {
     const prev = JSON.parse(readFileSync(metaPath, "utf8")) as RecordingMeta;
-    if (isPidAlive(prev.pid)) {
+    if (recordingActive(prev) || (!prev.recordingId && isPidAlive(prev.pid))) {
       throw new DeskError("ALREADY_RECORDING", `Recording "${name}" is already active (pid ${prev.pid}). Run \`media-ctl record stop --name ${name}\` first.`);
     }
     try { unlinkSync(metaPath); } catch {}
@@ -170,6 +181,7 @@ async function startScreenRecording(opts: {
 
   const platform = currentPlatform();
   const maxSec = opts.maxSeconds ?? 120;
+  if (maxSec < 1 || maxSec > 2147483) throw new DeskError("INVALID_ARGS", "Invalid recording duration");
   const defaultExt = platform === "darwin" && !whichBin("ffmpeg") ? "mov" : "mp4";
   const outPath = resolve(opts.out ?? join(tmpdir(), `agent-record-${Date.now()}.${defaultExt}`));
 
@@ -202,21 +214,37 @@ async function startScreenRecording(opts: {
     throw new DeskError("MISSING_RECORDER", "No screen recording backend found. Install ffmpeg (`brew/apt/winget install ffmpeg`).");
   }
 
-  const child = spawn(cmd, cmdArgs, { detached: true, stdio: "ignore" });
-  child.unref();
-
-  if (!child.pid) {
-    throw new DeskError("RECORD_START_ERROR", "Failed to spawn screen recorder process");
-  }
-
+  const worker = fork(new URL(import.meta.url.endsWith(".ts") ? "./recorder.ts" : "./recorder.js", import.meta.url), {
+    detached: true, stdio: "ignore", execArgv: [],
+  });
+  const recordingId = randomUUID();
   const meta: RecordingMeta = {
-    name,
-    pid: child.pid,
-    outPath,
-    backend,
-    startedAt: Date.now(),
+    name, recordingId, workerPid: worker.pid ?? 0, pid: 0, outPath, backend, startedAt: Date.now(),
   };
-  writeFileSync(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 });
+  const stopFile = controlPath(meta);
+  try {
+    meta.pid = await new Promise<number>((resolvePid, reject) => {
+      const timer = setTimeout(() => reject(new DeskError("RECORD_START_ERROR", "Recorder startup timed out")), 8000).unref();
+      worker.once("error", reject);
+      worker.once("exit", () => {
+        clearTimeout(timer);
+        reject(new DeskError("RECORD_START_ERROR", "Recorder worker exited"));
+      });
+      worker.once("message", (msg: { pid?: number; error?: string }) => {
+        clearTimeout(timer);
+        if (msg.pid) resolvePid(msg.pid);
+        else reject(new DeskError("RECORD_START_ERROR", msg.error ?? "Recorder failed"));
+      });
+      worker.send({ cmd, args: cmdArgs, maxSeconds: maxSec, stopFile, outPath, backend });
+    });
+    writeFileSync(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600, flag: "wx" });
+  } catch (err) {
+    if (existsSync(stopFile + ".active")) writeFileSync(stopFile, "");
+    throw err;
+  } finally {
+    if (worker.connected) worker.disconnect();
+    worker.unref();
+  }
 
   return { recording: true, ...meta };
 }
@@ -229,18 +257,16 @@ async function stopScreenRecording(nameRaw?: string): Promise<Record<string, unk
   }
   const meta = JSON.parse(readFileSync(metaPath, "utf8")) as RecordingMeta;
 
-  if (isPidAlive(meta.pid)) {
-    try {
-      // SIGINT tells screencapture -v and ffmpeg to finalize MP4/MOV moov trailer cleanly
-      process.kill(meta.pid, "SIGINT");
-    } catch {}
-    const deadline = Date.now() + 5000;
-    while (Date.now() < deadline && isPidAlive(meta.pid)) {
+  if (!meta.recordingId && isPidAlive(meta.pid)) {
+    throw new DeskError("LEGACY_RECORDING", "Cannot verify ownership of a recording started by an older version");
+  }
+  if (recordingActive(meta)) {
+    writeFileSync(controlPath(meta), "", { mode: 0o600 });
+    const deadline = Date.now() + 6500;
+    while (Date.now() < deadline && recordingActive(meta)) {
       await new Promise((r) => setTimeout(r, 120));
     }
-    if (isPidAlive(meta.pid)) {
-      try { process.kill(meta.pid, "SIGTERM"); } catch {}
-    }
+    if (recordingActive(meta)) throw new DeskError("STOP_TIMEOUT", "Recorder has not stopped");
   }
 
   try { unlinkSync(metaPath); } catch {}
@@ -263,7 +289,7 @@ function listRecordings(): { recordings: Array<RecordingMeta & { alive: boolean 
   for (const f of readdirSync(RECORDINGS_DIR).filter((x) => x.endsWith(".json"))) {
     try {
       const m = JSON.parse(readFileSync(join(RECORDINGS_DIR, f), "utf8")) as RecordingMeta;
-      list.push({ ...m, alive: isPidAlive(m.pid) });
+      list.push({ ...m, alive: recordingActive(m) });
     } catch {}
   }
   return { recordings: list };

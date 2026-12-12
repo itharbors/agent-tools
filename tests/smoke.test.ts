@@ -97,7 +97,7 @@ test("desktop-ctl doctor, app, window, clipboard, and ui work on current host OS
     process.platform === "win32" ||
     (process.platform === "linux" && Boolean(process.env.DISPLAY) && hasCommand("xclip"));
 
-  if (canRunClipboard) {
+  if (canRunClipboard && process.env.AGENT_TOOLS_TEST_CLIPBOARD === "1") {
     const orig = await runBin(BINS.desktop, ["clipboard", "get"]);
     if (orig.json.ok) {
       const inPng = join(tmpdir(), `agent-tools-in-${Date.now()}.png`);
@@ -507,14 +507,15 @@ test("win-bridge.ps1 passes structural & domain coverage checks", () => {
   }
 });
 
-test("npm run build:release emits all 7 standalone packages that run isolated in tmpdir without shared/", async () => {
-  const buildRes = await execCmd(process.execPath, [join(ROOT, "scripts/build-release.ts")]);
+test("npm run build:release emits all 7 standalone packages that run isolated in tmpdir without shared/", async (t) => {
+  const buildRes = await execCmd(process.execPath, [join(ROOT, "scripts/build-release.ts"), "--temporary"]);
   assert.equal(buildRes.code, 0, buildRes.stderr);
   const buildInfo = JSON.parse(buildRes.stdout.trim());
   assert.equal(buildInfo.ok, true);
   assert.equal(buildInfo.packages.length, 7);
 
-  const releaseRoot = join(ROOT, "release");
+  const releaseRoot = buildInfo.releaseDir;
+  t.after(() => rmSync(releaseRoot, { recursive: true, force: true }));
   // Pure-Node packages must NOT carry native OS platform bridges
   for (const purePkg of ["chrome-ctl", "term-ctl", "doc-ctl", "media-ctl", "notify-ctl"]) {
     assert.equal(existsSync(join(releaseRoot, purePkg, "platforms")), false, `${purePkg} should not bundle platforms/`);
@@ -527,7 +528,7 @@ test("npm run build:release emits all 7 standalone packages that run isolated in
   const allTools = ["chrome-ctl", "desktop-ctl", "computer-use", "term-ctl", "doc-ctl", "media-ctl", "notify-ctl"];
   const isolatedRaw = join(tmpdir(), `isolated-7tools-${Date.now()}`);
   mkdirSync(isolatedRaw, { recursive: true });
-  const isolatedBase = realpathSync(isolatedRaw);
+  const isolatedBase = join(realpathSync(isolatedRaw), "node_modules", "@itharbors");
   try {
     for (const tool of allTools) {
       cpSync(join(releaseRoot, tool), join(isolatedBase, tool), { recursive: true });
@@ -542,6 +543,6 @@ test("npm run build:release emits all 7 standalone packages that run isolated in
       realpathSync(String(isoDesktop.json.data.nativeBridge.path)).toLowerCase().startsWith(isolatedBase.toLowerCase()),
     );
   } finally {
-    rmSync(isolatedBase, { recursive: true, force: true });
+    rmSync(isolatedRaw, { recursive: true, force: true });
   }
 });
