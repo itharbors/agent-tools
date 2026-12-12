@@ -1,128 +1,216 @@
-# agent-tools
+<div align="center">
 
-[![CI](https://github.com/itharbors/agent-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/itharbors/agent-tools/actions/workflows/ci.yml)
-[![Release](https://github.com/itharbors/agent-tools/actions/workflows/release.yml/badge.svg)](https://github.com/itharbors/agent-tools/releases)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+<img src="./assets/banner.svg" alt="agent-tools — Cross-platform CLI & Skills for AI Agents" width="100%" />
 
-给 AI Agent 装上跨平台的“眼与手”——面向 **macOS、Windows、Linux** 的 **3 个独立原子化 CLI 工具 + 配套 Agent Skills**（零外部 npm 运行时依赖，全部统一返回 `{ ok, data, error }` JSON）。
+<br />
 
-## 3 个独立工具一览
+[![CI](https://img.shields.io/github/actions/workflow/status/itharbors/agent-tools/ci.yml?branch=main&style=flat-square&label=CI%20%28macOS%20%7C%20Linux%20%7C%20Windows%29)](https://github.com/itharbors/agent-tools/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/itharbors/agent-tools?style=flat-square&color=0284c7)](https://github.com/itharbors/agent-tools/releases)
+[![Node](https://img.shields.io/badge/node-%3E%3D22.6-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+[![Dependencies](https://img.shields.io/badge/runtime%20deps-0-10b981?style=flat-square)](#architecture)
+[![License](https://img.shields.io/badge/license-Apache--2.0-6366f1?style=flat-square)](./LICENSE)
 
-每个工具都可以**单独安装、单独使用**，也可以组合使用：
+**English** · [简体中文](./README.zh-CN.md)
 
-| 优先级 | 工具 / 包名 | 职责 | 配套 Skill |
-| --- | --- | --- | --- |
-| **1. 浏览器** | `chrome-ctl`<br>(`@itharbors/chrome-ctl`) | Google Chrome / Chromium 四模式操控：CDP `9222`、MV3 扩展桥接 `9333`、隔离托管 `9223`、macOS AppleScript | [`tools/chrome-ctl/SKILL.md`](./tools/chrome-ctl/SKILL.md) |
-| **2. 系统与原生 UI** | `desktop-ctl`<br>(`@itharbors/desktop-ctl`) | 应用启停切换 (`app`)、窗口聚焦与分屏 (`window`)、剪贴板文本/图片读写 (`clipboard`)、**原生 UI 无障碍控件树 (`ui`)**、环境自检 (`doctor`) | [`tools/desktop-ctl/SKILL.md`](./tools/desktop-ctl/SKILL.md) |
-| **3. 视觉与输入兜底** | `computer-use`<br>(`@itharbors/computer-use`) | 本地 OCR 识字与按文字点击 (`ocr` / `click-text`)、1:1 逻辑坐标截屏 (`screenshot`)、鼠标模拟 (`mouse`)、键盘模拟 (`keyboard`) | [`tools/computer-use/SKILL.md`](./tools/computer-use/SKILL.md) |
-| **路由指南** | `desktop-agent-router` | 轻量总路由 Skill，指导 Agent 按可靠性阶梯组合调用上述 3 个工具 | [`skills/desktop-agent-router/SKILL.md`](./skills/desktop-agent-router/SKILL.md) |
+</div>
 
 ---
 
-## 安装与使用（3 种主流方式）
+**`agent-tools`** is a collection of three standalone, zero-dependency CLI tools and [Agent Skills](https://github.com/itharbors/agent-tools/tree/main/tools) that give AI coding agents (Claude Code, Cursor, Codex, Antigravity, GitHub Copilot) deterministic control over **Google Chrome**, **native desktop apps**, and **OS-level GUI input** across **macOS, Windows, and Linux**.
 
-> 前置要求：**Node.js >= 22.6**（推荐 Node 24 LTS，原生直跑 TypeScript）。
+## Why `agent-tools`?
 
-### 方式 1：一键脚本安装（推荐，同时装好 CLI 命令 + Agent Skills，支持只装单个工具）
+Most desktop & browser setups for AI agents break down in practice:
 
-直接从 GitHub Releases 下载预编译好的独立包（macOS 已内置 `arm64 + x86_64` 通用二进制，无需本机编译 Swift），并自动把 `SKILL.md` 链接到 `~/.agents/skills/`、`~/.gemini/config/skills/`、`~/.claude/skills/`：
+- **Bloated MCP schemas burn context**: Loading dozens of browser and OS tool schemas into every turn wastes thousands of tokens before the agent even acts. Terminal-native CLIs paired with progressive `SKILL.md` files load **only on demand**.
+- **Pure screenshot "Computer Use" is slow and fragile**: Guessing pixel coordinates on Retina / HiDPI displays leads to constant off-by-2x misclicks. `agent-tools` enforces a **3-tier reliability ladder**—preferring structured DOM and OS Accessibility trees first, local on-device OCR second, and 1:1 logical-coordinate screenshots last.
+- **Single-OS lock-in**: Browser tools ignore native OS dialogs; macOS-only wrappers break on Windows and Linux. Every command and JSON response in `agent-tools` works identically across all three platforms.
+- **Truly modular distribution**: Each tool (`chrome-ctl`, `desktop-ctl`, `computer-use`) is packaged and published independently. Install the whole suite or drop a single 29 KB CLI into your agent's skill folder.
 
-**macOS / Linux：**
+---
+
+## Quick Start
+
+Requires **Node.js >= 22.6** (Node 24 LTS recommended). Prebuilt releases include a Universal (`arm64 + x86_64`) native binary for macOS, a zero-install PowerShell/C# bridge for Windows, and an X11/Wayland Python bridge for Linux.
+
+### Install All Tools + Agent Skills
+
 ```bash
-# 安装全部 3 个工具 + 路由 Skill
+# macOS & Linux
 curl -fsSL https://raw.githubusercontent.com/itharbors/agent-tools/main/install.sh | bash
-
-# 或者只单独安装某 1 个工具（例如只装 chrome-ctl）
-curl -fsSL https://raw.githubusercontent.com/itharbors/agent-tools/main/install.sh | bash -s -- chrome-ctl
 ```
 
-**Windows (PowerShell)：**
 ```powershell
-# 安装全部工具 + Skills
+# Windows (PowerShell)
 irm https://raw.githubusercontent.com/itharbors/agent-tools/main/install.ps1 | iex
-
-# 只安装单个工具
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/itharbors/agent-tools/main/install.ps1))) -Tools chrome-ctl
 ```
 
-### 方式 2：通过 npm 单独安装或 `npx` 直接运行
+### Install a Single Tool Only
+
+Pick only what your workflow needs—no monorepo baggage:
 
 ```bash
-# 按需全局安装任意单个包
+# Install only chrome-ctl (~29 KB, pure Node + MV3 extension)
+curl -fsSL https://raw.githubusercontent.com/itharbors/agent-tools/main/install.sh | bash -s -- chrome-ctl
+
+# Or via npm / npx
 npm install -g @itharbors/chrome-ctl
-npm install -g @itharbors/desktop-ctl
-npm install -g @itharbors/computer-use
+npx @itharbors/desktop-ctl doctor
 
-# 或免安装直接通过 npx 调用
-npx @itharbors/chrome-ctl status
-```
-
-### 方式 3：通过 Agent Skills 生态（`npx skills add`）引入项目
-
-支持主流 Coding Agent（Antigravity、Claude Code、Cursor、Codex、GitHub Copilot）的 `.agents/skills` 规范：
-
-```bash
+# Or via the open Agent Skills CLI
 npx skills add itharbors/agent-tools --skill chrome-ctl
-npx skills add itharbors/agent-tools --skill desktop-ctl
-npx skills add itharbors/agent-tools --skill computer-use
-npx skills add itharbors/agent-tools --skill desktop-agent-router
 ```
 
 ---
 
-## 三大平台底层驱动对照
+## The 3-Tier Toolkit
 
-对外 CLI 参数与 JSON 输出三端完全一致，底层自动按系统分发：
+```mermaid
+flowchart LR
+    Task["Agent GUI Task"] --> T1{"Web Page?"}
+    T1 -- Yes --> C["chrome-ctl<br/>(CDP / Extension / Managed)"]
+    T1 -- No --> T2{"Native UI Tree?"}
+    T2 -- Yes --> D["desktop-ctl<br/>(AX / UIAutomation / AT-SPI2)"]
+    T2 -- Sparse / Canvas --> O["computer-use<br/>(Local OCR & 1:1 Mouse/Key)"]
+```
 
-| 能力 | macOS (`darwin`) | Windows 10/11 (`win32`) | Linux (`linux`) |
-| --- | --- | --- | --- |
-| **驱动实现** | Swift Universal Binary `mac-bridge` | PowerShell + C# Win32 P/Invoke `win-bridge.ps1`（系统内置，零安装） | Python 3 `linux_bridge.py`（X11 + Wayland） |
-| **原生 UI 树 (`desktop-ctl ui`)** | `AXUIElement` | `.NET UIAutomation` | `AT-SPI2` (`gi.repository.Atspi`) |
-| **本地 OCR (`computer-use ocr`)** | Apple `Vision` | Windows 原生 WinRT `Windows.Media.Ocr` | `tesseract-ocr` TSV 坐标解析 |
-| **鼠键 / 截屏 / 剪贴板** | `CGEvent` / `screencapture` / `NSPasteboard` | `User32` DPI-Aware / `CopyFromScreen` / `Clipboard` | `xdotool` / `grim`·`scrot` / `wl-clipboard`·`xclip` |
+| Tool | Package | Footprint | What It Controls | Skill |
+| :--- | :--- | :--- | :--- | :--- |
+| **[`chrome-ctl`](./tools/chrome-ctl)** | `@itharbors/chrome-ctl` | ~29 KB | **4 Chrome modes**: CDP `:9222`, MV3 Extension WS bridge `:9333` (controls your live logged-in Chrome without restarting), isolated Managed profile `:9223`, and macOS AppleScript. | [`SKILL.md`](./tools/chrome-ctl/SKILL.md) |
+| **[`desktop-ctl`](./tools/desktop-ctl)** | `@itharbors/desktop-ctl` | ~198 KB | **OS & Native UI**: Launch/focus/quit apps, window tiling, text & PNG clipboard, **structured UI Accessibility trees** (`ui`), and permission diagnostics (`doctor`). | [`SKILL.md`](./tools/desktop-ctl/SKILL.md) |
+| **[`computer-use`](./tools/computer-use)** | `@itharbors/computer-use` | ~198 KB | **Visual & Input Fallback**: On-device CJK/English OCR & click-by-text (`ocr`), 1:1 HiDPI-normalized screenshots, mouse move/click/drag/scroll, and smart keyboard typing. | [`SKILL.md`](./tools/computer-use/SKILL.md) |
 
-安装完成后可随时运行自检：
+> A fourth lightweight routing skill, **[`desktop-agent-router`](./skills/desktop-agent-router/SKILL.md)**, teaches agents how to escalate cleanly across the three tools (`Observe → Act → Verify`).
+
+---
+
+## Usage Examples
+
+Every command returns a deterministic JSON envelope (`{"ok": true, "data": ...}` or `{"ok": false, "error": {"code", "message"}}`) with exit code `0` or `1`. Pass `--compact` to minimize token usage.
+
+### 1. Control Chrome Without Burning Tokens (`chrome-ctl`)
 
 ```bash
-desktop-ctl doctor
+# Inspect interactive elements with generated CSS selectors & bounding boxes
+$ chrome-ctl snapshot --mode auto --compact
+{"ok":true,"data":{"mode":"cdp","title":"Sign in","count":3,"elements":[{"index":0,"tag":"input","selector":"#email","rect":{"x":420,"y":260,"width":320,"height":40}},{"index":1,"tag":"button","text":"Continue","selector":"form > button:nth-of-type(1)"}]}}
+
+# Fill inputs (dispatches React/Vue input & change events) and click
+$ chrome-ctl type --selector "#email" --text "dev@itharbors.com"
+$ chrome-ctl click --text "Continue"
+$ chrome-ctl wait --text "Dashboard" --timeout-ms 8000
+```
+
+<details>
+<summary><strong>Using Chrome Extension Bridge Mode (control your main Chrome without port 9222)</strong></summary>
+
+Modern Chrome (136+) blocks `--remote-debugging-port` on your default user profile. To let an agent operate your **existing, logged-in main Chrome** safely:
+
+1. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder inside `chrome-ctl` (`~/.agent-tools/packages/chrome-ctl/extension` or `tools/chrome-ctl/extension`).
+2. Start the local WebSocket bridge daemon:
+   ```bash
+   chrome-ctl bridge start --bridge-port 9333
+   ```
+3. Run any command with `--mode extension` (or leave `--mode auto`, which prioritizes an active extension bridge):
+   ```bash
+   chrome-ctl tabs --mode extension
+   chrome-ctl screenshot --out /tmp/tab.png --mode extension
+   ```
+
+</details>
+
+### 2. Operate Native Desktop Apps Structurally (`desktop-ctl`)
+
+```bash
+# Check OS bridge health, permissions, and display geometry
+$ desktop-ctl doctor
+
+# Tile a window to the left half of the primary display
+$ desktop-ctl window tile left --app "Slack"
+
+# Inspect & click native UI buttons directly via Accessibility / UIAutomation / AT-SPI2
+$ desktop-ctl ui tree --app "Notes" --depth 4 --interactive
+$ desktop-ctl ui click --app "System Settings" --role Button --title "Allow" --fallback-click
+
+# Copy & save PNG images or multiline text via the OS clipboard
+$ printf "Hello\nWorld" | desktop-ctl clipboard set --stdin
+$ desktop-ctl clipboard save-image /tmp/clipboard.png
+```
+
+### 3. On-Device OCR & 1:1 Visual Fallback (`computer-use`)
+
+```bash
+# Find and click a visible button by text (Apple Vision / Windows WinRT OCR / Tesseract)
+$ computer-use ocr click "Confirm" --app "WeChat"
+
+# Capture a 1:1 logical-coordinate screenshot (Retina 2x is auto-normalized so 1px == 1 mouse pt)
+$ computer-use screenshot --out /tmp/screen.png
+$ computer-use click 540 320
+
+# Smart keyboard input (auto-uses Cmd+V on macOS / Ctrl+V on Windows & Linux for CJK/multiline, then restores clipboard)
+$ printf "中文多行输入\n稳定不丢字" | computer-use type --stdin --method paste
 ```
 
 ---
 
-## 本地开发与 CI / 自动发版架构
+## Cross-Platform Native Drivers
+
+All platform differences are isolated behind a unified JSON bridge protocol while keeping **zero external npm dependencies**:
+
+| Capability | macOS (`darwin`) | Windows 10/11 (`win32`) | Linux (`linux`) |
+| :--- | :--- | :--- | :--- |
+| **Runtime Bridge** | Compiled Swift Universal binary (`arm64` + `x86_64`) | Built-in PowerShell 5.1+ `-STA` + inline C# Win32 P/Invoke | Python 3 (X11 + Wayland dual stack) |
+| **Native UI Tree** | `ApplicationServices` (`AXUIElement`) | `.NET UIAutomation` (`AutomationElement`) | `AT-SPI2` (`gi.repository.Atspi`) |
+| **On-Device OCR** | Apple `Vision` (`VNRecognizeTextRequest`) | Built-in WinRT `Windows.Media.Ocr` | `tesseract-ocr` TSV bounding-box mapper |
+| **Input & Screen** | `CGEvent` · `screencapture` + `sips` | DPI-aware `User32` (`SendInput`) · `CopyFromScreen` | `xdotool` / `libX11` · `grim` / `maim` / `scrot` |
+| **Clipboard** | `AppKit` (`NSPasteboard` PNG + UTF-8) | `System.Windows.Forms.Clipboard` | `wl-clipboard` / `xclip` |
+
+<details>
+<summary><strong>OS Permissions & Linux Packages</strong></summary>
+
+- **macOS**: Run `desktop-ctl doctor --prompt` once to grant **Accessibility** (for `ui` / mouse / keyboard) and **Screen Recording** (for `screenshot` / `ocr screen`) to your terminal or agent host.
+- **Windows**: Works out of the box on Windows 10/11 with zero extra downloads.
+- **Linux**: Install standard X11 or Wayland utilities (`desktop-ctl doctor` automatically detects and reports any missing tool):
+  ```bash
+  # Ubuntu / Debian (X11)
+  sudo apt-get install -y xdotool wmctrl xclip scrot tesseract-ocr tesseract-ocr-chi-sim python3-gi gir1.2-atspi-2.0
+  ```
+
+</details>
+
+---
+
+## Repository Architecture & Development
+
+In source, `shared/` holds the single source of truth for argument parsing, RFC 6455 WebSocket framing, and the three OS bridges. Running `npm run build` traces each tool's actual import graph and emits **100% standalone, zero-shared-dependency packages** into `release/<tool>/`.
 
 ```text
-.
-├── tools/                        # 3 个独立工具源码
-│   ├── chrome-ctl/
-│   ├── desktop-ctl/
-│   └── computer-use/
-├── shared/                       # 开发态共享内核（构建发布包时会自动按依赖内聚并剥离顶层 shared/）
+agent-tools/
+├── tools/
+│   ├── chrome-ctl/            # Standalone Chrome CLI + MV3 extension + SKILL.md
+│   ├── desktop-ctl/           # Standalone OS/Window/Clipboard/UI-Tree CLI + SKILL.md
+│   └── computer-use/          # Standalone Screenshot/OCR/Mouse/Keyboard CLI + SKILL.md
+├── skills/
+│   └── desktop-agent-router/  # Escalation & safety router SKILL.md
+├── shared/                    # Dev-only shared core (bundled & stripped at release build time)
 │   ├── lib/
 │   └── platforms/{darwin,win32,linux}/
-├── skills/desktop-agent-router/  # 轻量总路由 Skill
 ├── scripts/
-│   ├── build-native.sh           # 编译 macOS 原生驱动（UNIVERSAL=1 产出 arm64+x86_64 通用二进制）
-│   ├── build-release.ts          # 生成 release/<tool>/ 完全自包含独立发布包
-│   └── install-skills.sh         # 本地开发软链脚本
-├── install.sh / install.ps1      # 面向终端用户的一键远程安装脚本
-└── .github/workflows/
-    ├── ci.yml                    # Push / PR 自动跑 macOS + Ubuntu (Xvfb) + Windows 三端矩阵测试
-    └── release.yml               # main 版本变更或推送 v* Tag 时，三端验证后自动发 GitHub Release + npm
+│   ├── build-native.sh        # Compiles macOS Swift bridge (UNIVERSAL=1 for arm64+x86_64)
+│   └── build-release.ts       # Emits standalone packages into release/<tool>/
+├── install.sh / install.ps1   # Remote one-line installers
+└── tests/smoke.test.ts        # Cross-platform + isolated tmpdir test suite
 ```
 
-### 发布新版本流程
-
-1. 修改根 [`package.json`](./package.json) 中的 `"version"`（例如 `"0.3.1"`）并推送到 `main` 分支（或直接推送 `git tag v0.3.1 && git push origin v0.3.1`）。
-2. GitHub Actions [`release.yml`](./.github/workflows/release.yml) 会自动：
-   - 在 **macOS、Ubuntu、Windows** 三端跑通全部测试；
-   - 编译 macOS Universal (`arm64 + x86_64`) 原生引擎并打包 4 个零外部依赖的独立产物（`.tar.gz` + `.zip` + `checksums.txt`）发布到 **GitHub Releases**；
-   - 若仓库 Secrets 中配置了 `NPM_TOKEN`，自动将 `@itharbors/chrome-ctl`、`@itharbors/desktop-ctl`、`@itharbors/computer-use` 同步发布到 npm。
+```bash
+npm run build          # Compile native bridge + emit standalone release/* packages
+npm test               # Run full test suite (verified on macOS, Ubuntu Xvfb, and Windows CI)
+```
 
 ---
 
-## 开源协议与署名声明（License & Attribution）
+## License & Attribution
 
-本项目采用 **[Apache License 2.0](./LICENSE)** 开源协议：
-- 你可以自由地**使用、修改、分发、商用或闭源集成**本项目的全部或单个工具；
-- **唯一核心义务（署名声明）**：根据 Apache-2.0 第 4(d) 条，任何包含或衍生自本项目的分发版本，必须在文档、关于页或随附的 `NOTICE` 文件中保留 [`NOTICE`](./NOTICE) 中的来源归属声明（标明使用了 `itharbors/agent-tools`）。
+Licensed under the **[Apache License, Version 2.0](./LICENSE)**.
+
+You are free to use, modify, and distribute these tools in personal, open-source, or commercial/proprietary products. In accordance with **Section 4(d)** of the Apache-2.0 License, any redistribution or derivative product must retain the attribution notice in **[`NOTICE`](./NOTICE)** acknowledging [`itharbors/agent-tools`](https://github.com/itharbors/agent-tools).
