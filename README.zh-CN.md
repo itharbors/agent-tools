@@ -14,18 +14,13 @@
 
 ## 快速安装
 
-需要 [Node.js](https://nodejs.org/) 22.6 或更高版本。先试用一个工具，查看它支持的命令。
-
-```bash
-npx @itharbors/chrome-ctl help
-```
-
-### 安装全部工具和 Skills
+需要 [Node.js](https://nodejs.org/) 22.6 或更高版本。从最新 GitHub Release 一键安装全部 7 个命令行工具和 8 个 Agent Skills，安装后运行 `chrome-ctl help` 验证。
 
 **macOS / Linux**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itharbors/agent-tools/main/install.sh | bash
+chrome-ctl help
 ```
 
 <details>
@@ -33,6 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/itharbors/agent-tools/main/install.
 
 ```powershell
 irm https://raw.githubusercontent.com/itharbors/agent-tools/main/install.ps1 | iex
+chrome-ctl help
 ```
 
 </details>
@@ -40,16 +36,18 @@ irm https://raw.githubusercontent.com/itharbors/agent-tools/main/install.ps1 | i
 <details>
 <summary><strong>只安装需要的工具</strong></summary>
 
-通过 npm 安装命令行工具。
+传入工具名即可按需安装指定的命令行工具及配套 Skills。
 
-```bash
-npm install -g @itharbors/chrome-ctl @itharbors/doc-ctl
-```
-
-在 macOS 或 Linux 上，使用安装脚本还可以一起安装对应的 Skills。
+**macOS / Linux**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itharbors/agent-tools/main/install.sh | bash -s -- chrome-ctl doc-ctl
+```
+
+**Windows · PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/itharbors/agent-tools/main/install.ps1))) -Tools chrome-ctl,doc-ctl
 ```
 
 </details>

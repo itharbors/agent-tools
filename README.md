@@ -14,18 +14,13 @@ Seven independent CLI tools and eight Agent Skills. Install the tools you need a
 
 ## Quick start
 
-Requires [Node.js](https://nodejs.org/) 22.6 or later. Try one tool first to see its available commands.
-
-```bash
-npx @itharbors/chrome-ctl help
-```
-
-### Install all tools and Skills
+Requires [Node.js](https://nodejs.org/) 22.6 or later. Install all seven CLI tools and eight Agent Skills from the latest GitHub Release, then run `chrome-ctl help` to verify.
 
 **macOS / Linux**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itharbors/agent-tools/main/install.sh | bash
+chrome-ctl help
 ```
 
 <details>
@@ -33,6 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/itharbors/agent-tools/main/install.
 
 ```powershell
 irm https://raw.githubusercontent.com/itharbors/agent-tools/main/install.ps1 | iex
+chrome-ctl help
 ```
 
 </details>
@@ -40,16 +36,18 @@ irm https://raw.githubusercontent.com/itharbors/agent-tools/main/install.ps1 | i
 <details>
 <summary><strong>Install individual tools</strong></summary>
 
-Install the CLI tools with npm.
+Pass the tool names you need to install only selected CLIs and their matching Skills.
 
-```bash
-npm install -g @itharbors/chrome-ctl @itharbors/doc-ctl
-```
-
-On macOS or Linux, use the installer to include the corresponding Skills.
+**macOS / Linux**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itharbors/agent-tools/main/install.sh | bash -s -- chrome-ctl doc-ctl
+```
+
+**Windows · PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/itharbors/agent-tools/main/install.ps1))) -Tools chrome-ctl,doc-ctl
 ```
 
 </details>
